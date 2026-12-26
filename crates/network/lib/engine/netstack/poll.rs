@@ -118,6 +118,8 @@ pub struct PollLoopConfig {
     pub gateway: GatewayIps,
     /// Guest IPv4 address. `None` when IPv4 is inactive for this sandbox.
     pub guest_ipv4: Option<Ipv4Addr>,
+    /// IPv4 subnet prefix, /30 for isolated guests and /24 for named networks.
+    pub ipv4_prefix: u8,
     /// Guest IPv6 address. `None` when IPv6 is inactive for this sandbox.
     pub guest_ipv6: Option<Ipv6Addr>,
     /// IP-level MTU (e.g. 1500).
@@ -172,7 +174,7 @@ pub fn create_interface(device: &mut SmoltcpDevice, config: &PollLoopConfig) -> 
     iface.update_ip_addrs(|addrs| {
         if let Some(ipv4) = config.gateway.ipv4 {
             addrs
-                .push(IpCidr::new(IpAddress::Ipv4(ipv4), 30)) // 30 subnet: gateway + guest.
+                .push(IpCidr::new(IpAddress::Ipv4(ipv4), config.ipv4_prefix)) // 30 subnet: gateway + guest.
                 .expect("failed to add gateway IPv4 address");
         }
         if let Some(ipv6) = config.gateway.ipv6 {
@@ -1334,6 +1336,7 @@ mod tests {
     impl UdpEgressFixture {
         fn new(dst: SocketAddr, proxy: Option<ResolvedOutboundProxy>) -> Self {
             let config = PollLoopConfig {
+                ipv4_prefix: 30,
                 gateway_mac: [0x02, 0, 0, 0, 0, 1],
                 guest_mac: [0x02, 0, 0, 0, 0, 2],
                 gateway: GatewayIps {
@@ -2149,6 +2152,7 @@ mod tests {
 
         let shared = Arc::new(SharedState::new(4));
         let poll_config = PollLoopConfig {
+            ipv4_prefix: 30,
             gateway_mac: [0x02, 0x00, 0x00, 0x00, 0x00, 0x01],
             guest_mac: [0x02, 0x00, 0x00, 0x00, 0x00, 0x02],
             gateway: GatewayIps {
@@ -2236,6 +2240,7 @@ mod tests {
     fn gateway_icmp_echo_respects_deny_policy() {
         let shared = SharedState::new(4);
         let poll_config = PollLoopConfig {
+            ipv4_prefix: 30,
             gateway_mac: [0x02, 0x00, 0x00, 0x00, 0x00, 0x01],
             guest_mac: [0x02, 0x00, 0x00, 0x00, 0x00, 0x02],
             gateway: GatewayIps {
@@ -2277,6 +2282,7 @@ mod tests {
         let guest = Ipv4Addr::new(100, 96, 0, 2);
         shared.set_gateway_ips(Some(gateway), None);
         let config = PollLoopConfig {
+            ipv4_prefix: 30,
             gateway_mac: [0x02, 0, 0, 0, 0, 1],
             guest_mac: [0x02, 0, 0, 0, 0, 2],
             gateway: GatewayIps {
@@ -2458,6 +2464,7 @@ mod tests {
 
         let shared = Arc::new(SharedState::new(4));
         let poll_config = PollLoopConfig {
+            ipv4_prefix: 30,
             gateway_mac: [0x02, 0x00, 0x00, 0x00, 0x00, 0x01],
             guest_mac: [0x02, 0x00, 0x00, 0x00, 0x00, 0x02],
             gateway: GatewayIps {
@@ -2547,6 +2554,7 @@ mod tests {
 
     fn leak_poll_config() -> PollLoopConfig {
         PollLoopConfig {
+            ipv4_prefix: 30,
             gateway_mac: GATEWAY_MAC,
             guest_mac: GUEST_MAC,
             gateway: GatewayIps {

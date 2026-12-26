@@ -61,6 +61,10 @@ pub struct NetworkConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
 
+    /// Opt-in local named network attachment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub virtual_network: Option<microsandbox_types::VirtualNetworkSpec>,
+
     /// Guest interface overrides. Unset fields derived from sandbox slot.
     #[serde(default)]
     pub interface: InterfaceOverrides,
@@ -360,6 +364,7 @@ impl Default for NetworkConfig {
     fn default() -> Self {
         Self {
             enabled: true,
+            virtual_network: None,
             interface: InterfaceOverrides::default(),
             ports: Vec::new(),
             policy: NetworkPolicy::default(),

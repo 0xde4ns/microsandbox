@@ -69,8 +69,14 @@ impl RuntimeCaptureSource<'_> {
         bindings: NetworkCaptureBindings,
         controls: &NetworkCaptureControls,
     ) -> MicrosandboxResult<SavedNetworkConfig> {
+        if self.config.spec.network.virtual_network.is_some() {
+            return Err(crate::MicrosandboxError::InvalidConfig(
+                "named virtual network snapshots are not supported yet".into(),
+            ));
+        }
         let NetworkSpec {
             enabled,
+            virtual_network: _,
             interface: _,
             ports,
             policy,

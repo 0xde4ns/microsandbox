@@ -2907,6 +2907,12 @@ fn build_vm(
 
     // Network.
     #[cfg(feature = "net")]
+    if vm.network.config().virtual_network.is_some() && !vm.network.config().enabled {
+        return Err(RuntimeError::Custom(
+            "named networks require enabled networking".into(),
+        ));
+    }
+    #[cfg(feature = "net")]
     if vm.network.config().enabled {
         let _ = rustls::crypto::ring::default_provider().install_default();
         vm.network
@@ -2923,6 +2929,29 @@ fn build_vm(
             &vm.multi_tenant,
         )
         .map_err(|err| RuntimeError::Custom(format!("initialize network: {err}")))?;
+
+        if let Some(attachment) = &vm.network.config().virtual_network {
+            let cfg = vm.network.config();
+            if vm.checkpoint_restore.is_some()
+                || cfg.tls.enabled
+                || !cfg.secrets.secrets.is_empty()
+                || cfg.outbound_proxy.is_some()
+                || cfg.interface.ipv4_address.is_some()
+                || cfg.interface.ipv4_pool.is_some()
+                || serde_json::to_value(&cfg.policy).ok()
+                    != serde_json::to_value(microsandbox_network::policy::NetworkPolicy::default())
+                        .ok()
+            {
+                return Err(RuntimeError::Custom("named network preview requires default external policy, no TLS/secret interception or proxy, no IPv4 overrides, and a cold boot".into()));
+            }
+            let store = microsandbox_network::virtual_network::NetworkStore::for_sandboxes(
+                &config.sandboxes_dir,
+            )
+            .map_err(|e| RuntimeError::Custom(format!("open named network store: {e}")))?;
+            network
+                .join_virtual_network(store, &attachment.name, &config.sandbox_name, attachment.ip)
+                .map_err(|e| RuntimeError::Custom(format!("join named network: {e}")))?;
+        }
 
         if let Some(restore) = &vm.checkpoint_restore {
             let gateway = restore.network_gateway_mac.ok_or_else(|| {

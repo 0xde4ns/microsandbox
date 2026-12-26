@@ -17,3 +17,5 @@ pub(crate) mod secrets;
 pub mod tcp;
 pub mod tls;
 pub mod udp;
+
+pub mod virtual_network;

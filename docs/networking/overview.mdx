@@ -7,6 +7,34 @@ icon: "network-wired"
 
 Microsandbox checks sandbox traffic against a host-controlled network policy. Start with the defaults, then allow only the destinations and ports your workload needs.
 
+## Local named networks (development preview)
+
+Create a private IPv4 network and attach two sandboxes at creation time. Sandboxes on the same network can connect to each other's guest IPs without publishing application ports.
+
+```sh
+msb network create appnet --subnet 10.100.50.0/24
+msb create --name a --network appnet --ip 10.100.50.2 python
+msb create --name b --network appnet --ip 10.100.50.3 python
+msb network inspect appnet
+```
+
+In one terminal, run a server inside A:
+
+```sh
+msb exec a -- python -m http.server 8080 --bind 0.0.0.0
+```
+
+In a second terminal, connect from B using the member name or IP:
+
+```sh
+msb exec b -- python -c "import urllib.request; print(urllib.request.urlopen('http://a.msb:8080').status)"
+msb exec b -- python -c "import urllib.request; print(urllib.request.urlopen('http://10.100.50.2:8080').status)"
+```
+
+`msb network ls` lists networks; `msb network rm appnet` removes a network after its running members have stopped. Omitting `--ip` allocates an available address for the lifetime of the running instance. Names are resolved through the guest gateway DNS. Named networks use process-held leases to reclaim addresses after a stop or crash.
+
+This preview is local-only and single-tenant. IPv4 unicast and targeted ARP frames go directly between member runtimes; published-port relays are not involved. It supports one network per sandbox at cold boot, private /24 subnets, and no live attachment, IPv6 peer traffic, multicast, or full snapshot/restore. Custom network policies, outbound proxies, IPv4 interface overrides, TLS interception, and injected secrets are not supported on named networks yet. Use the same updated runtime and CLI when restarting a member. Members trust each other at the application layer.
+
 ## Defaults
 
 Sandboxes can reach the public internet by default. Private networks, the host, loopback, link-local addresses, and cloud metadata endpoints are blocked. Inbound traffic needs a published port.

@@ -45,6 +45,7 @@ const VIRTIO_NET_HDR_LEN: usize = 12;
 ///   event handle on Windows so the NetWorker can detect new frames.
 pub struct SmoltcpBackend {
     shared: Arc<SharedState>,
+    peer_port: Option<crate::virtual_network::PeerPort>,
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -54,7 +55,14 @@ pub struct SmoltcpBackend {
 impl SmoltcpBackend {
     /// Create a new backend connected to the given shared state.
     pub fn new(shared: Arc<SharedState>) -> Self {
-        Self { shared }
+        Self {
+            shared,
+            peer_port: None,
+        }
+    }
+
+    pub(crate) fn set_peer_port(&mut self, port: crate::virtual_network::PeerPort) {
+        self.peer_port = Some(port);
     }
 
     fn read_frame_from_ring(&mut self, buf: &mut [u8]) -> Result<usize, ReadError> {
@@ -89,6 +97,12 @@ impl NetBackend for SmoltcpBackend {
     /// Guest is sending a frame. Strip the virtio-net header and enqueue
     /// the raw ethernet frame for smoltcp.
     fn write_frame(&mut self, hdr_len: usize, buf: &mut [u8]) -> Result<(), WriteError> {
+        if let Some(port) = &self.peer_port {
+            if port.send(&buf[hdr_len..]) {
+                self.shared.add_tx_bytes(buf.len() - hdr_len);
+                return Ok(());
+            }
+        }
         let ethernet_frame = buf[hdr_len..].to_vec();
         let frame_len = ethernet_frame.len();
 

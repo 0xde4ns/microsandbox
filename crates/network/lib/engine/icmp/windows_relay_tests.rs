@@ -17,6 +17,7 @@ fn only_admitted_requests_reach_windows_and_return_their_own_frames() {
     let limit = super::super::windows::MAX_IN_FLIGHT;
     let shared = Arc::new(SharedState::new(limit + 1));
     let config = PollLoopConfig {
+        ipv4_prefix: 30,
         gateway_mac: [2, 0, 0, 0, 0, 1],
         guest_mac: [2, 0, 0, 0, 0, 2],
         gateway: GatewayIps {

@@ -87,6 +87,9 @@ pub struct SharedState {
     /// DNS synthesis. `None` in isolated unit tests.
     gateway_ipv4: OnceLock<Ipv4Addr>,
 
+    /// Local named-network DNS records (None for traditional isolated networking).
+    virtual_network_names: RwLock<Option<HashMap<String, Ipv4Addr>>>,
+
     /// Per-sandbox gateway IPv6. Set once at boot. See `gateway_ipv4`.
     gateway_ipv6: OnceLock<Ipv6Addr>,
 
@@ -157,6 +160,23 @@ impl SharedState {
         SharedStateBuilder {
             queue_capacity,
             tcp_nagle: false,
+        }
+    }
+
+    pub(crate) fn set_virtual_network_names(&self, names: HashMap<String, Ipv4Addr>) {
+        *self.virtual_network_names.write() = Some(names);
+    }
+
+    /// Resolve a bare member name or the reserved .msb namespace.
+    /// Outer None means normal upstream DNS should be used.
+    pub(crate) fn virtual_network_name(&self, domain: &str) -> Option<Option<Ipv4Addr>> {
+        let names = self.virtual_network_names.read();
+        let names = names.as_ref()?;
+        let domain = domain.to_ascii_lowercase();
+        if let Some(name) = domain.strip_suffix(".msb") {
+            Some(names.get(name).copied())
+        } else {
+            names.get(&domain).copied().map(Some)
         }
     }
 
@@ -477,6 +497,7 @@ impl SharedStateBuilder {
             proxy_wake: WakePipe::new(),
             termination_hook: Mutex::new(None),
             resolved_hostnames: RwLock::new(TtlReverseIndex::default()),
+            virtual_network_names: RwLock::new(None),
             gateway_ipv4: OnceLock::new(),
             gateway_ipv6: OnceLock::new(),
             host_ipv4: OnceLock::new(),

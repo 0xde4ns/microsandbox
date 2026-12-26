@@ -42,7 +42,7 @@ const TOP_LEVEL_COMMAND_GROUPS: &[CommandGroup] = &[
     },
     CommandGroup {
         heading: "Services",
-        commands: &["service"],
+        commands: &["service", "network"],
     },
     CommandGroup {
         heading: "Security",
@@ -192,6 +192,10 @@ enum Commands {
     /// Manage named volumes.
     #[command(visible_alias = "vol")]
     Volume(volume::VolumeArgs),
+
+    /// Manage host-local named virtual networks.
+    #[cfg(feature = "net")]
+    Network(microsandbox_cli::commands::network::NetworkArgs),
 
     /// Capture, restore, and manage disk or full snapshots.
     #[command(visible_alias = "snap")]
@@ -826,6 +830,7 @@ fn own_launch_capabilities() -> microsandbox_runtime::launch::LaunchCapabilities
         required_restore_backing: true,
         tcp_accept_queue_size: cfg!(feature = "net"),
         tcp_nagle: cfg!(feature = "net"),
+        virtual_network: cfg!(feature = "net"),
         max_inbound_tcp_connections: cfg!(feature = "net"),
         http_deny_message: cfg!(feature = "net"),
         http_deny_json: cfg!(feature = "net"),
@@ -936,6 +941,8 @@ fn run_async_command_anyhow(
             Commands::Df(args) => storage::run_df(args).await,
             Commands::Prune(args) => storage::run_prune(args).await,
             Commands::Volume(args) => volume::run(args).await,
+            #[cfg(feature = "net")]
+            Commands::Network(args) => microsandbox_cli::commands::network::run(args),
             Commands::Snapshot(args) => snapshot::run(args).await,
             Commands::Service(args) => service::run(args).await,
             Commands::Install(args) => install::run(args).await,

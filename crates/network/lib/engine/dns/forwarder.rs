@@ -451,6 +451,30 @@ impl DnsForwarder {
             return Some(response);
         }
 
+        if original_dst.is_none_or(|dst| self.gateway_ips.contains(&dst))
+            && let Some(ip) = self.shared.virtual_network_name(domain)
+        {
+            record_decision(None);
+            if let Some(ip) = ip {
+                if query_type == RecordType::A {
+                    let mut response =
+                        Message::response(query_msg.metadata.id, query_msg.metadata.op_code);
+                    response.metadata.recursion_desired = query_msg.metadata.recursion_desired;
+                    response.metadata.recursion_available = true;
+                    response.metadata.authoritative = true;
+                    response.add_query(question.clone());
+                    response.add_answer(Record::from_rdata(
+                        question.name().clone(),
+                        0,
+                        RData::A(A::from(ip)),
+                    ));
+                    return response.to_bytes().ok().map(Bytes::from);
+                }
+                return build_status_response(&query_msg, ResponseCode::NoError);
+            }
+            return build_status_response(&query_msg, ResponseCode::NXDomain);
+        }
+
         // Local-network names describe the host's network: names in the
         // multicast zones can reach multicast DNS, and reverse names of
         // private addresses map internal hosts. Rebind protection only

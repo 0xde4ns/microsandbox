@@ -85,6 +85,10 @@ pub struct LaunchCapabilities {
     #[serde(default)]
     pub tcp_nagle: bool,
 
+    /// Supports the opt-in host-local virtual network attachment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub virtual_network: bool,
+
     /// Inbound TCP connection limits are supported. Older runtimes omit this capability.
     #[serde(default)]
     pub max_inbound_tcp_connections: bool,

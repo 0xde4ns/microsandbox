@@ -470,6 +470,16 @@ pub struct SandboxOpts {
     )]
     pub net: Vec<String>,
 
+    /// Join a host-local named virtual network (IPv4 preview).
+    #[cfg(feature = "net")]
+    #[arg(long, conflicts_with = "no_net")]
+    pub network: Option<String>,
+
+    /// Static IPv4 address on the named network.
+    #[cfg(feature = "net")]
+    #[arg(long, requires = "network")]
+    pub ip: Option<std::net::Ipv4Addr>,
+
     /// Allow DNS responses pointing to private/internal IP addresses.
     #[cfg(feature = "net")]
     #[arg(long)]
@@ -1706,6 +1716,13 @@ fn apply_sandbox_opts_inner(
     #[cfg(feature = "net")]
     {
         builder = apply_network_opts(builder, opts, _apply_cli_network_policy)?;
+        if let Some(name) = &opts.network {
+            let attachment = microsandbox_types::VirtualNetworkSpec {
+                name: name.clone(),
+                ip: opts.ip,
+            };
+            builder = builder.network(|n| n.virtual_network(attachment));
+        }
     }
 
     Ok(builder)

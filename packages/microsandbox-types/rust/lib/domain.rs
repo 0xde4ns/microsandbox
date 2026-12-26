@@ -632,6 +632,11 @@ pub struct NetworkSpec {
     /// Whether networking is enabled for this sandbox.
     pub enabled: bool,
 
+    /// Opt-in host-local named IPv4 network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[config_patch(nullable)]
+    pub virtual_network: Option<VirtualNetworkSpec>,
+
     /// Guest interface overrides for the local network engine.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[config_patch(nested)]
@@ -710,6 +715,20 @@ pub struct NetworkSpec {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[config_patch(nullable)]
     pub outbound_proxy: Option<OutboundProxy>,
+}
+
+/// Attachment to a host-local virtual network.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct VirtualNetworkSpec {
+    /// Name of a network created by the local network manager.
+    pub name: String,
+    /// Requested static address; absent selects a free address at boot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<String>))]
+    pub ip: Option<std::net::Ipv4Addr>,
 }
 
 /// Proxy configuration for outbound sandbox connections.
@@ -2001,6 +2020,7 @@ impl Default for NetworkSpec {
     fn default() -> Self {
         Self {
             enabled: true,
+            virtual_network: None,
             interface: None,
             ports: Vec::new(),
             policy: None,

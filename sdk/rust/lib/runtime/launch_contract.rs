@@ -106,6 +106,17 @@ impl LaunchContract {
         msb_path: &Path,
         network: &microsandbox_network::config::NetworkConfig,
     ) -> MicrosandboxResult<()> {
+        if network.virtual_network.is_some() {
+            if !self.machine {
+                return unsupported("named virtual networks");
+            }
+            require_capability(
+                msb_path,
+                |capabilities| capabilities.virtual_network,
+                "named virtual networks",
+            )
+            .await?;
+        }
         if self.machine && network.max_inbound_tcp_connections.is_some() {
             require_capability(
                 msb_path,
@@ -165,6 +176,16 @@ impl LaunchContract {
         network: &microsandbox_network::config::NetworkConfig,
         profile: microsandbox_types::DeploymentProfile,
     ) -> MicrosandboxResult<()> {
+        if network.virtual_network.is_some() {
+            if !self.machine {
+                return unsupported("named virtual networks");
+            }
+            if profile != microsandbox_types::DeploymentProfile::SingleTenant || !network.enabled {
+                return Err(MicrosandboxError::InvalidConfig(
+                    "named virtual networks require enabled single-tenant networking".into(),
+                ));
+            }
+        }
         network.secrets.validate().map_err(|error| {
             MicrosandboxError::InvalidConfig(format!("invalid secret configuration: {error}"))
         })?;

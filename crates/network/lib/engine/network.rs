@@ -81,6 +81,7 @@ pub struct SmoltcpNetwork {
     // IPv4 / IPv6 are `Some` when active for this sandbox: the user supplied
     // an explicit address, the host has a route, or published ports need that family.
     guest_ipv4: Option<Ipv4Addr>,
+    ipv4_prefix: u8,
     gateway_ipv4: Option<Ipv4Addr>,
     guest_ipv6: Option<Ipv6Addr>,
     gateway_ipv6: Option<Ipv6Addr>,
@@ -466,12 +467,44 @@ impl SmoltcpNetwork {
             gateway_mac,
             mtu,
             guest_ipv4,
+            ipv4_prefix: 30,
             gateway_ipv4,
             guest_ipv6,
             gateway_ipv6,
             tls_state,
             secrets,
         })
+    }
+
+    /// Attach an opt-in named network before starting the gateway or VM.
+    pub fn join_virtual_network(
+        &mut self,
+        store: crate::virtual_network::NetworkStore,
+        name: &str,
+        sandbox: &str,
+        ip: Option<Ipv4Addr>,
+    ) -> std::io::Result<()> {
+        if self.poll_handle.is_some() || self.platform_policy.is_some() {
+            return Err(std::io::Error::other(
+                "named networks require a fresh single-tenant local launch",
+            ));
+        }
+        let port = crate::virtual_network::PeerPort::open(
+            store,
+            name,
+            sandbox,
+            ip,
+            self.guest_mac,
+            self.shared.clone(),
+        )?;
+        self.guest_ipv4 = Some(port.ip());
+        self.gateway_ipv4 = Some(port.gateway());
+        self.ipv4_prefix = 24;
+        self.backend
+            .as_mut()
+            .ok_or_else(|| std::io::Error::other("network backend already attached"))?
+            .set_peer_port(port);
+        Ok(())
     }
 
     /// Defer packet processing and port forwarding until explicitly activated.
@@ -526,6 +559,7 @@ impl SmoltcpNetwork {
             guest_mac: self.guest_mac,
             gateway: self.gateway_ips(),
             guest_ipv4: self.guest_ipv4,
+            ipv4_prefix: self.ipv4_prefix,
             guest_ipv6: self.guest_ipv6,
             mtu: self.mtu as usize,
         };
@@ -630,7 +664,10 @@ impl SmoltcpNetwork {
         if let (Some(guest), Some(gateway)) = (self.guest_ipv4, self.gateway_ipv4) {
             vars.push((
                 ENV_NET_IPV4.into(),
-                format!("addr={guest}/30,gw={gateway},dns={gateway}"),
+                format!(
+                    "addr={guest}/{},gw={gateway},dns={gateway}",
+                    self.ipv4_prefix
+                ),
             ));
         }
 
@@ -660,7 +697,7 @@ impl SmoltcpNetwork {
                 .zip(self.gateway_ipv4)
                 .map(|(address, gateway)| BootstrapIpv4 {
                     address,
-                    prefix_len: 30,
+                    prefix_len: self.ipv4_prefix,
                     gateway,
                     dns: Some(gateway),
                 }),

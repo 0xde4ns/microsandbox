@@ -479,6 +479,12 @@ impl NetworkBuilder {
         self
     }
 
+    /// Attach to a host-local named IPv4 network.
+    pub fn virtual_network(mut self, attachment: microsandbox_types::VirtualNetworkSpec) -> Self {
+        self.config.virtual_network = Some(attachment);
+        self
+    }
+
     /// Set guest interface overrides.
     pub fn interface(mut self, overrides: InterfaceOverrides) -> Self {
         self.config.interface = overrides;

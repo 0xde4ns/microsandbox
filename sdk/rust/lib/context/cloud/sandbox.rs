@@ -999,6 +999,9 @@ fn reject_dropped_cloud_create_fields(config: &SandboxConfig) -> MicrosandboxRes
         return Err(unsupported("network.nat64_prefixes"));
     }
 
+    if config.spec.network.virtual_network.is_some() {
+        return Err(unsupported("network.virtual_network (local-only)"));
+    }
     if config.spec.network.tcp_nagle.is_some() {
         return Err(unsupported("network.tcp_nagle (local-only)"));
     }

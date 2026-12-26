@@ -560,6 +560,7 @@ impl CloudSandboxSpec {
         // decision here.
         let network = NetworkSpec {
             enabled: self.network.enabled,
+            virtual_network: None,
             interface: None,
             ports: Vec::new(),
             policy: self.network.policy,

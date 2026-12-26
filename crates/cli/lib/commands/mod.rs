@@ -25,6 +25,8 @@ pub mod list;
 pub mod logs;
 pub mod metrics;
 pub mod modify;
+#[cfg(feature = "net")]
+pub mod network;
 pub mod pause;
 pub mod ping;
 pub mod ps;

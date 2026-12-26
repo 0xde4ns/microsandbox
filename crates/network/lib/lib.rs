@@ -65,3 +65,6 @@ pub use ports::publisher;
 pub use tcp::connection as conn;
 #[cfg(feature = "engine")]
 pub use udp::{fragments as udp_fragments, relay as udp_relay};
+
+#[cfg(feature = "engine")]
+pub use engine::virtual_network;
