@@ -873,7 +873,9 @@ pub(crate) async fn resolve(path: &Path) -> MicrosandboxResult<LaunchContract> {
         return Ok(cached.contract);
     }
     let inspect_path = path.clone();
-    let embedded = if wrapper {
+    let embedded = if cfg!(feature = "embedded-runtime") && OWN_RUNTIME.get().is_some_and(|own| own.path == path && own.identity == identity) {
+        Some(Version::parse(env!("CARGO_PKG_VERSION")).expect("SDK package version"))
+    } else if wrapper {
         None
     } else {
         tokio::task::spawn_blocking(move || crate::setup::resolve_runtime_version(inspect_path))

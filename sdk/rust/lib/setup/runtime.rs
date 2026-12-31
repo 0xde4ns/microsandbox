@@ -130,6 +130,10 @@ impl Default for InstallOptions {
 /// This operation never creates directories, extracts archives, or accesses
 /// the network. A partial installation is never repaired implicitly.
 pub fn resolve_runtime(config: &GlobalConfig) -> MicrosandboxResult<ResolvedRuntime> {
+    #[cfg(feature = "embedded-runtime")]
+    if let Some(runtime) = EMBEDDED_RUNTIME.get() {
+        return Ok(runtime.clone());
+    }
     resolve_runtime_candidates(
         config,
         RuntimeCandidates {
@@ -137,6 +141,29 @@ pub fn resolve_runtime(config: &GlobalConfig) -> MicrosandboxResult<ResolvedRunt
             ..Default::default()
         },
     )
+}
+
+#[cfg(feature = "embedded-runtime")]
+pub const EMBEDDED_RUNTIME_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(feature = "embedded-runtime")]
+static EMBEDDED_RUNTIME: std::sync::OnceLock<ResolvedRuntime> = std::sync::OnceLock::new();
+
+/// Register an executable that implements the host launch protocol and has its
+/// firmware linked into the executable. Only the embedding application opts in.
+#[cfg(feature = "embedded-runtime")]
+pub fn register_embedded_runtime() -> MicrosandboxResult<()> {
+    let executable = std::env::current_exe()
+        .map_err(|error| MicrosandboxError::Runtime(error.to_string()))?;
+    let runtime = ResolvedRuntime {
+        msb_path: executable.clone(),
+        // The static firmware provider ignores this path. Keep an existing
+        // absolute path for the transport and compatibility checks.
+        libkrunfw_path: executable,
+        origin: RuntimeOrigin::SdkPackage,
+    };
+    let _ = EMBEDDED_RUNTIME.set(runtime);
+    Ok(())
 }
 
 /// Install a complete host runtime pair from an explicit source.

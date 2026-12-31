@@ -16,6 +16,7 @@ doctest = false
 default = ["download-binaries", "embed-binaries", "net", "runner"]
 # Opt-in disposable-VM qualification only; normal/release builds contain no fault hooks.
 retention-test-hooks = []
+static-krunfw = ["runner", "msb_krun/static-krunfw"]
 client = ["dep:hex", "dep:microsandbox-image", "dep:rand", "dep:tempfile", "dep:tokio"]
 runner = [
     "client",

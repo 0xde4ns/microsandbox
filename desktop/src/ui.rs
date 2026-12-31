@@ -32,7 +32,7 @@ pub fn run()->anyhow::Result<()> {
         let options=WindowOptions{
             window_bounds:Some(WindowBounds::centered(None,size(px(1320.),px(860.)),cx)),
             window_min_size:Some(size(px(980.),px(650.))),
-            titlebar:Some(TitlebarOptions{title:Some(TITLE.into()),appears_transparent:true,..Default::default()}),
+            titlebar:Some(TitlebarOptions{title:None,appears_transparent:true,..Default::default()}),
             app_id:Some("microsandbox.desktop".into()),..Default::default()
         };
         let opening=cx.open_window(options,|window,cx|{
@@ -116,7 +116,7 @@ impl Desktop{
  }
  fn perform(&mut self,op:Operation,cx:&mut Context<Self>){
     if self.busy{return}
-    if let Err(e)=op.arguments(){self.notice=Some(e.to_string());cx.notify();return}
+    if let Err(e)=op.validate(){self.notice=Some(e.to_string());cx.notify();return}
     self.busy=true;self.notice=Some("正在执行操作…".into());self.form=None;
     let rt=self.runtime.clone();let deleting=matches!(op,Operation::Remove(_, _));
     let task=cx.background_executor().spawn(async move{rt.perform(op)});
@@ -140,8 +140,8 @@ impl Desktop{
     if d.kind!=Kind::Sandboxes||self.terminal.is_some(){return}
     let Some(row)=self.catalog.get(Kind::Sandboxes,&d.name)else{return};
     if !text(row,"status").eq_ignore_ascii_case("running"){self.notice=Some("请先启动沙箱".into());return}
-    let msb=self.runtime.path().to_path_buf();let name=d.name.clone();self.terminal_text="正在连接…".into();
-    let task=cx.background_executor().spawn(async move{Terminal::open(&msb,&name)});
+    let runtime=self.runtime.clone();let name=d.name.clone();self.terminal_text="正在连接…".into();
+    let task=cx.background_executor().spawn(async move{Terminal::open(&runtime,&name)});
     cx.spawn(async move |weak,cx|{let r=task.await;let _=weak.update(cx,|this,cx|{
         if !this.detail.as_ref().is_some_and(|x|x.name==d.name&&x.tab==Tab::Terminal){return}
         match r{Ok(t)=>{this.terminal=Some(t);this.terminal_text.clear()},Err(e)=>this.terminal_text=format!("连接失败：{e:#}")}cx.notify();
@@ -563,7 +563,7 @@ impl Desktop{
     div().flex().flex_col().gap(px(18.)).child(title("设置")).child(panel(p).p(px(18.)).gap(px(16.))
     .child(div().flex().items_center().child(section("界面主题")).child(fill()).child(self.button("theme-setting",if self.dark{"切换浅色"}else{"切换深色"},Action::Theme,false,p,cx))).child(line(p))
     .child(div().flex().items_center().child(section("采样间隔")).child(fill()).child(intervals)).child(line(p))
-    .child(section("运行时")).child(label(format!("msb 路径：{}",self.runtime.path().display()),p)).child(label("Windows x64 · GPUI 原生",p)))
+    .child(section("运行时")).child(label(format!("内置运行时：{}",self.runtime.path().display()),p)).child(label("Windows x64 · GPUI 原生",p)))
     .child(panel(p).p(px(18.)).child(section(TITLE)).child(label("v0.1 · Rust / GPUI Kit",p)))
  }
  fn modal(&self,f:&Form,p:Palette,cx:&mut Context<Self>)->AnyElement{

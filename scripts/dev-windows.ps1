@@ -10,7 +10,7 @@ Builds and installs local Windows development artifacts for microsandbox. The ju
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("setup", "install-dev-deps", "build-deps", "build-agentd", "build-libkrunfw", "ensure-libkrunfw", "build-msb", "build", "install", "uninstall", "clean")]
+    [ValidateSet("setup", "install-dev-deps", "build-deps", "build-agentd", "build-libkrunfw", "build-krunfw-kernel", "ensure-libkrunfw", "build-msb", "build", "install", "uninstall", "clean")]
     [string] $Command,
 
     [ValidateSet("debug", "release")]
@@ -594,7 +594,7 @@ function Invoke-BuildAgentd {
 }
 
 function Invoke-BuildLibkrunfwKernelBundleWithDocker {
-    param([Parameter(Mandatory = $true)][string] $Submodule)
+    param([Parameter(Mandatory = $true)][string] $Submodule, [switch] $WindowsBundle)
 
     Write-Info "Building libkrunfw kernel bundle via Docker..."
     Require-Command -Name "docker.exe" -Hint "Install Docker Desktop and make sure Linux containers are enabled."
@@ -649,6 +649,7 @@ if [ -d tarballs ]; then
 fi
 '@
     $buildScript = $buildScript.Replace("__MSB_MAKE_JOBS__", $makeJobs.ToString())
+    if ($WindowsBundle) { $buildScript = $buildScript.Replace("make -j$($makeJobs) kernel.c", "make -j$($makeJobs) OS=Windows kernel.c") }
     $buildScript = $buildScript.Replace("`r`n", "`n").Replace("`r", "`n")
     docker.exe run --rm -v "${Submodule}:/work" -w /work fedora:latest bash -lc $buildScript
     if ($LASTEXITCODE -ne 0) {
@@ -657,7 +658,7 @@ fi
 }
 
 function Invoke-BuildLibkrunfwKernelBundleWithWsl {
-    param([Parameter(Mandatory = $true)][string] $Submodule)
+    param([Parameter(Mandatory = $true)][string] $Submodule, [switch] $WindowsBundle)
 
     Test-WslLibkrunfwBuildTools
 
@@ -721,17 +722,18 @@ make -j"$(nproc)" kernel.c
 cp -a "$build_dir/tarballs/." "$cache_dir/tarballs/" 2>/dev/null || true
 cp kernel.c "$source_dir/kernel.c"
 '@
+    if ($WindowsBundle) { $script = $script.Replace('make -j"$(nproc)" kernel.c', 'make -j"$(nproc)" OS=Windows kernel.c') }
     Invoke-WslBashScript -Distro $distro -Script $script -Arguments @($submoduleWsl)
 }
 
 function Invoke-BuildLibkrunfwKernelBundle {
-    param([Parameter(Mandatory = $true)][string] $Submodule)
+    param([Parameter(Mandatory = $true)][string] $Submodule, [switch] $WindowsBundle)
 
     $backend = Resolve-LinuxBuildBackend
     if ($backend -eq "docker") {
-        Invoke-BuildLibkrunfwKernelBundleWithDocker -Submodule $Submodule
+        Invoke-BuildLibkrunfwKernelBundleWithDocker -Submodule $Submodule -WindowsBundle:$WindowsBundle
     } else {
-        Invoke-BuildLibkrunfwKernelBundleWithWsl -Submodule $Submodule
+        Invoke-BuildLibkrunfwKernelBundleWithWsl -Submodule $Submodule -WindowsBundle:$WindowsBundle
     }
 
     $kernelBundle = Join-Path $Submodule "kernel.c"
@@ -1169,6 +1171,7 @@ try {
         "build-deps" { Invoke-BuildDeps }
         "build-agentd" { Invoke-BuildAgentd }
         "build-libkrunfw" { Invoke-BuildLibkrunfw }
+        "build-krunfw-kernel" { Invoke-BuildLibkrunfwKernelBundle -Submodule (Join-Path $RepoRoot "vendor\libkrunfw") -WindowsBundle }
         "ensure-libkrunfw" { Invoke-EnsureLibkrunfw }
         "build-msb" { Invoke-BuildMsb }
         "build" { Invoke-Build }

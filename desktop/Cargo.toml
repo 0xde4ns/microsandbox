@@ -8,6 +8,14 @@ description = "Native Windows GPUI desktop manager for Microsandbox"
 # Isolate the desktop dependency graph from the runtime/SDK workspace.
 [workspace]
 
+[[bin]]
+name = "msd"
+path = "src/main.rs"
+
+[build-dependencies]
+cc = "1"
+object = { version = "0.40.0", features = ["write"] }
+
 [dependencies]
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
@@ -19,5 +27,14 @@ gpui_platform_windows = { version = "=0.3.0", default-features = false, features
 gpui-base = { version = "=1.1.0", default-features = false, features = ["gpui-pre"] }
 gpui-component = { version = "=1.1.0", default-features = false, features = ["gpui-pre"] }
 gpui-kit-assets = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "bundled"] }
-portable-pty = "0.9"
+microsandbox = { path = "../sdk/rust", default-features = false, features = ["local", "net", "embedded-runtime"] }
+microsandbox-cli = { path = "../crates/cli", default-features = false, features = ["net", "embed-binaries"] }
+microsandbox-runtime = { path = "../crates/runtime", default-features = false, features = ["runner", "net", "embed-binaries", "static-krunfw"] }
+microsandbox-filesystem = { path = "../crates/filesystem", default-features = false, features = ["embed-binaries"] }
+microsandbox-network = { path = "../crates/network", default-features = false, features = ["engine"] }
+microsandbox-image = { path = "../crates/image" }
+clap = { version = "4", features = ["derive"] }
+tokio = { version = "1.53.3", features = ["rt-multi-thread", "time", "sync", "net", "macros"] }
+futures = "0.3"
+chrono = "0.4"
 vt100 = "0.15"

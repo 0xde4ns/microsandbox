@@ -21,6 +21,7 @@ test = false
 default = ["cloud", "download-binaries", "keyring", "local", "net"]
 # Exposes the archive walker to the fuzz harness (sdk/rust/fuzz). Never enabled in shipping builds.
 fuzzing = ["local"]
+embedded-runtime = ["local"]
 local = [
     "dep:age",
     "dep:astral-tokio-tar",
