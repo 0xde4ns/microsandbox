@@ -32,7 +32,7 @@ pub fn run()->anyhow::Result<()> {
         let options=WindowOptions{
             window_bounds:Some(WindowBounds::centered(None,size(px(1320.),px(860.)),cx)),
             window_min_size:Some(size(px(980.),px(650.))),
-            titlebar:Some(TitlebarOptions{title:Some(TITLE.into()),..Default::default()}),
+            titlebar:Some(TitlebarOptions{title:Some(TITLE.into()),appears_transparent:true,..Default::default()}),
             app_id:Some("microsandbox.desktop".into()),..Default::default()
         };
         let opening=cx.open_window(options,|window,cx|{
@@ -252,6 +252,85 @@ fn logo()->impl IntoElement{
         for (face,col)in faces{let mut b=PathBuilder::fill();for(i,(x,y))in face.iter().enumerate(){let pt=point(bounds.origin.x+bounds.size.width* *x,bounds.origin.y+bounds.size.height* *y);if i==0{b.move_to(pt)}else{b.line_to(pt)}}b.close();if let Ok(path)=b.build(){window.paint_path(path,rgb(col));}}
     }).size(px(19.)))
 }
+
+#[derive(Clone,Copy)]
+enum Glyph { Cube, Layers, Database, Network, Snapshot, Activity, Logs, Settings, Minimize, Maximize, Restore, Close }
+
+fn resource_glyph(kind:Kind)->Glyph {
+    match kind {
+        Kind::Sandboxes=>Glyph::Cube, Kind::Images=>Glyph::Layers,
+        Kind::Volumes=>Glyph::Database, Kind::Networks=>Glyph::Network,
+        Kind::Snapshots=>Glyph::Snapshot,
+    }
+}
+fn page_glyph(page:Page)->Glyph {
+    match page {
+        Page::List(kind)=>resource_glyph(kind), Page::Performance=>Glyph::Activity,
+        Page::Events=>Glyph::Logs, Page::Settings=>Glyph::Settings,
+    }
+}
+// One 24-unit native vector grid; no font-dependent Unicode glyphs or image assets.
+// The same strokes are used in the sidebar, resource rows, and detail header.
+fn glyph(icon:Glyph, size:f32, ink:Hsla)->impl IntoElement {
+    canvas(|_,_,_|(),move|bounds,_,window,_|{
+        let strokes: &[&[(f32,f32)]]=match icon {
+            Glyph::Cube=>&[
+                &[(12.,2.8),(21.,7.8),(21.,16.2),(12.,21.2),(3.,16.2),(3.,7.8),(12.,2.8)],
+                &[(3.,7.8),(12.,12.8),(21.,7.8)], &[(12.,12.8),(12.,21.2)],
+            ],
+            Glyph::Layers=>&[
+                &[(12.,3.),(21.,8.),(12.,13.),(3.,8.),(12.,3.)],
+                &[(3.,12.),(12.,17.),(21.,12.)], &[(3.,16.),(12.,21.),(21.,16.)],
+            ],
+            Glyph::Database=>&[
+                &[(4.,6.5),(4.8,4.8),(7.5,3.6),(12.,3.2),(16.5,3.6),(19.2,4.8),(20.,6.5),(19.2,8.2),(16.5,9.4),(12.,9.8),(7.5,9.4),(4.8,8.2),(4.,6.5)],
+                &[(4.,6.5),(4.,17.5),(4.8,19.2),(7.5,20.4),(12.,20.8),(16.5,20.4),(19.2,19.2),(20.,17.5),(20.,6.5)],
+                &[(4.,12.),(4.8,13.6),(7.5,14.8),(12.,15.2),(16.5,14.8),(19.2,13.6),(20.,12.)],
+            ],
+            Glyph::Network=>&[
+                &[(9.,3.),(15.,3.),(15.,9.),(9.,9.),(9.,3.)],
+                &[(3.,15.),(9.,15.),(9.,21.),(3.,21.),(3.,15.)],
+                &[(15.,15.),(21.,15.),(21.,21.),(15.,21.),(15.,15.)],
+                &[(12.,9.),(12.,12.),(6.,12.),(6.,15.)], &[(12.,12.),(18.,12.),(18.,15.)],
+            ],
+            Glyph::Snapshot=>&[
+                &[(12.,3.),(16.5,4.2),(19.8,7.5),(21.,12.),(19.8,16.5),(16.5,19.8),(12.,21.),(7.5,19.8),(4.2,16.5),(3.,12.),(4.2,7.5),(7.5,4.2),(12.,3.)],
+                &[(12.,6.6),(12.,12.),(16.3,14.2)],
+            ],
+            Glyph::Activity=>&[&[(3.,12.),(7.,12.),(10.,5.),(14.,19.),(17.,12.),(21.,12.)]],
+            Glyph::Logs=>&[
+                &[(5.,3.),(19.,3.),(19.,21.),(5.,21.),(5.,3.)],
+                &[(8.,8.),(16.,8.)], &[(8.,12.),(16.,12.)], &[(8.,16.),(13.,16.)],
+            ],
+            Glyph::Settings=>&[
+                &[(10.,3.),(14.,3.),(14.6,5.8),(16.6,7.),(19.4,6.1),(21.4,9.5),(19.3,11.4),(19.3,13.2),(21.4,15.1),(19.4,18.5),(16.6,17.6),(14.6,18.8),(14.,21.),(10.,21.),(9.4,18.8),(7.4,17.6),(4.6,18.5),(2.6,15.1),(4.7,13.2),(4.7,11.4),(2.6,9.5),(4.6,6.1),(7.4,7.),(9.4,5.8),(10.,3.)],
+                &[(12.,9.),(14.1,9.9),(15.,12.),(14.1,14.1),(12.,15.),(9.9,14.1),(9.,12.),(9.9,9.9),(12.,9.)],
+            ],
+            Glyph::Minimize=>&[&[(4.,12.),(20.,12.)]],
+            Glyph::Maximize=>&[&[(5.,5.),(19.,5.),(19.,19.),(5.,19.),(5.,5.)]],
+            Glyph::Restore=>&[&[(4.,8.),(16.,8.),(16.,20.),(4.,20.),(4.,8.)],&[(8.,8.),(8.,4.),(20.,4.),(20.,16.),(16.,16.)]],
+            Glyph::Close=>&[&[(5.,5.),(19.,19.)],&[(19.,5.),(5.,19.)]],
+        };
+        let stroke=if matches!(icon,Glyph::Minimize|Glyph::Maximize|Glyph::Restore|Glyph::Close){1.1}else{1.6};
+        let mut path=PathBuilder::stroke(px(stroke));
+        for line in strokes {
+            for (i,(x,y)) in line.iter().enumerate() {
+                let point=point(bounds.origin.x+bounds.size.width*(*x/24.),bounds.origin.y+bounds.size.height*(*y/24.));
+                if i==0 {path.move_to(point)} else {path.line_to(point)}
+            }
+        }
+        if let Ok(path)=path.build(){window.paint_path(path,ink);}
+    }).size(px(size))
+}
+
+fn caption_button(icon:Glyph, area:WindowControlArea, p:Palette)->impl IntoElement{
+    let close=matches!(icon,Glyph::Close);
+    div().w(px(46.)).h_full().flex_shrink_0().flex().items_center().justify_center()
+        .window_control_area(area)
+        .hover(move|s|s.bg(if close{p.red.opacity(0.16)}else{p.line}))
+        .child(glyph(icon,15.,p.ink))
+}
+
 impl Desktop{
  fn button(&self,id:impl Into<SharedString>,label:impl Into<SharedString>,action:Action,primary:bool,p:Palette,cx:&mut Context<Self>)->AnyElement{
     let id:SharedString=id.into();
@@ -264,18 +343,18 @@ impl Desktop{
  fn side_nav(&self,p:Palette,cx:&mut Context<Self>)->Div {
     let mut nav=div().w(px(213.)).flex_shrink_0().flex().flex_col().gap(px(3.)).p(px(12.)).bg(p.bg).border_r_1().border_color(p.line).child(label("资源管理",p).px(px(10.)).py(px(7.)));
     for (i,k) in Kind::ALL.into_iter().enumerate(){
-        nav=nav.child(self.nav_item(format!("nav-{i}"),k.symbol(),k.label(),Some(self.catalog.list(k).len()),Page::List(k),p,cx));
+        nav=nav.child(self.nav_item(format!("nav-{i}"),k.label(),Some(self.catalog.list(k).len()),Page::List(k),p,cx));
     }
     nav.child(label("运行与诊断",p).px(px(10.)).mt(px(18.)).mb(px(5.)))
-      .child(self.nav_item("nav-perf","⌁","性能监控",None,Page::Performance,p,cx))
-      .child(self.nav_item("nav-events","≡","事件日志",None,Page::Events,p,cx))
-      .child(fill()).child(self.nav_item("nav-settings","⚙","设置",None,Page::Settings,p,cx))
+      .child(self.nav_item("nav-perf","性能监控",None,Page::Performance,p,cx))
+      .child(self.nav_item("nav-events","事件日志",None,Page::Events,p,cx))
+      .child(fill()).child(self.nav_item("nav-settings","设置",None,Page::Settings,p,cx))
  }
- fn nav_item(&self,id:impl Into<SharedString>,symbol:&str,title:&str,count:Option<usize>,page:Page,p:Palette,cx:&mut Context<Self>)->AnyElement{
+ fn nav_item(&self,id:impl Into<SharedString>,title:&str,count:Option<usize>,page:Page,p:Palette,cx:&mut Context<Self>)->AnyElement{
     let active=self.page==page;let col=if active{p.accent}else{p.ink};
     div().id(Into::<SharedString>::into(id)).h(px(40.)).flex().items_center().gap(px(11.)).px(px(8.)).rounded(px(6.)).cursor_pointer().bg(if active{p.selected}else{p.bg}).hover(move|s|s.bg(p.hover))
     .child(div().w(px(3.)).h(px(23.)).rounded(px(3.)).bg(if active{p.accent}else{p.bg}))
-    .child(div().w(px(20.)).text_size(px(18.)).text_color(if active{p.accent}else{p.muted}).child(symbol.to_owned()))
+    .child(div().w(px(20.)).flex_shrink_0().flex().items_center().justify_center().child(glyph(page_glyph(page),19.,if active{p.accent}else{p.muted})))
     .child(div().text_color(col).child(title.to_owned())).child(fill())
     .when_some(count,|d,n|d.child(label(n.to_string(),p)))
     .on_click(cx.listener(move|this,_,window,cx|this.act(Action::Page(page),window,cx))).into_any_element()
@@ -366,7 +445,7 @@ impl Desktop{
           .on_click(cx.listener(move|this,_,window,cx|this.act(open.clone(),window,cx)));
         for (key,_,w)in &cols{
             let mut cell=div().flex_1().min_w(px(*w*50.)).overflow_hidden().text_size(px(13.));
-            if *key==k.key(){cell=cell.flex().items_center().gap(px(8.)).child(div().size(px(29.)).flex_shrink_0().rounded(px(6.)).bg(p.bg).border_1().border_color(p.line).flex().items_center().justify_center().text_color(p.accent).child(k.symbol())).child(div().font_weight(FontWeight::MEDIUM).child(name.clone()));}
+            if *key==k.key(){cell=cell.flex().items_center().gap(px(8.)).child(div().size(px(29.)).flex_shrink_0().rounded(px(6.)).bg(p.bg).border_1().border_color(p.line).flex().items_center().justify_center().child(glyph(resource_glyph(k),18.,p.accent))).child(div().font_weight(FontWeight::MEDIUM).child(name.clone()));}
             else if *key=="status"{cell=cell.child(badge_status(v,p));}
             else{cell=cell.child(self.cell_text(k,v,key));}
             row=row.child(cell);
@@ -396,7 +475,7 @@ impl Desktop{
  fn code(&self,s:String,p:Palette)->Div{panel(p).p(px(15.)).bg(p.bg).child(div().font_family("Consolas").text_size(px(13.)).child(s))}
  fn detail_page(&self,d:&Detail,p:Palette,cx:&mut Context<Self>)->Div{
     let row=self.catalog.get(d.kind,&d.name);let v=row.cloned().unwrap_or(Value::Null);
-    let mut header=div().flex().items_center().gap(px(12.)).child(div().size(px(48.)).rounded(px(9.)).bg(p.selected).text_color(p.accent).text_size(px(24.)).flex().items_center().justify_center().child(d.kind.symbol()))
+    let mut header=div().flex().items_center().gap(px(12.)).child(div().size(px(48.)).rounded(px(9.)).bg(p.selected).flex().items_center().justify_center().child(glyph(resource_glyph(d.kind),27.,p.accent)))
        .child(div().flex().flex_col().gap(px(5.)).child(title(d.name.clone())).child(label(if d.kind==Kind::Sandboxes{text(&v,"image")}else{d.kind.label().to_owned()},p))).child(fill());
     if d.kind==Kind::Sandboxes{
         let raw=text(&v,"status").to_lowercase();
@@ -520,10 +599,19 @@ impl Desktop{
  }
 }
 impl Render for Desktop{
- fn render(&mut self,_window:&mut Window,cx:&mut Context<Self>)->impl IntoElement{
+ fn render(&mut self,window:&mut Window,cx:&mut Context<Self>)->impl IntoElement{
     let p=Palette::new(self.dark);
     let main=if let Some(d)=self.detail.clone(){self.detail_page(&d,p,cx)}else{match self.page{Page::List(k)=>self.resource_list(k,p,cx),Page::Performance=>self.performance(p,cx),Page::Events=>self.events(p,cx),Page::Settings=>self.settings(p,cx)}};
-    let header=div().h(px(46.)).flex_shrink_0().flex().items_center().gap(px(10.)).px(px(17.)).bg(p.bg).border_b_1().border_color(p.line).child(logo()).child(div().font_weight(FontWeight::SEMIBOLD).child(TITLE)).child(fill()).child(self.button("theme",if self.dark{"☀"}else{"☾"},Action::Theme,false,p,cx)).child(label("v0.1",p));
+    // Hide the system titlebar; preserve native Windows caption hit testing in the existing header.
+    let header=div().h(px(46.)).flex_shrink_0().flex().items_center().bg(p.bg).border_b_1().border_color(p.line)
+        .child(div().flex_1().h_full().flex().items_center().gap(px(10.)).px(px(17.))
+            .window_control_area(WindowControlArea::Drag)
+            .child(logo()).child(div().font_weight(FontWeight::SEMIBOLD).child(TITLE)))
+        .child(div().flex().items_center().gap(px(10.)).pr(px(12.))
+            .child(self.button("theme",if self.dark{"☀"}else{"☾"},Action::Theme,false,p,cx)).child(label("v0.1",p)))
+        .child(caption_button(Glyph::Minimize,WindowControlArea::Min,p))
+        .child(caption_button(if window.is_maximized(){Glyph::Restore}else{Glyph::Maximize},WindowControlArea::Max,p))
+        .child(caption_button(Glyph::Close,WindowControlArea::Close,p));
     let layout=div().flex_1().min_h_0().flex().when(self.detail.is_none(),|d|d.child(self.side_nav(p,cx)))
        .child(div().id("main-scroll").flex_1().min_w_0().overflow_y_scroll().bg(p.surface).p(px(26.)).child(main));
     let available=self.catalog.errors.get(&Kind::Sandboxes).is_none()&&!self.loading;

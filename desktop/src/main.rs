@@ -1,4 +1,5 @@
-#![cfg_attr(all(windows,not(debug_assertions)), windows_subsystem = "windows")]
+// Both debug and release are GUI executables; never allocate a console on double-click.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(windows)] use microsandbox_desktop::{runtime,model};
 #[cfg(windows)] mod terminal;
 #[cfg(windows)] mod ui;
